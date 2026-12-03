@@ -10,7 +10,7 @@
 						</@tform>
 					</@boxHeader>
 					<@boxBody>    
-					<@messages infos=infos />
+					<@messages errors=errors infos=infos />
 					
 					<#assign authorizedurlColumns = [
 			          {"name": "#i18n{verifybackurl.manage_authorizedurls.columnApplicationCode}", "property": "applicationCode", "sortable": false},

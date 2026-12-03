@@ -38,7 +38,6 @@ import fr.paris.lutece.plugins.verifybackurl.business.AuthorizedUrlHome;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.security.SecurityTokenHandler;
-import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.util.mvc.admin.MVCAdminJspBean;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
@@ -112,7 +111,7 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
     private static final String INFO_AUTHORIZEDURL_REMOVED = "verifybackurl.info.authorizedurl.removed";
     
     // Errors
-    private static final String ERROR_RESOURCE_NOT_FOUND = "Resource not found";
+    private static final String ERROR_AUTHORIZEDURL_NOT_FOUND = "verifybackurl.message.authorizedUrlNotFound";
     
     @Inject
     @Pager( listBookmark = MARK_AUTHORIZEDURL_LIST, defaultItemsPerPage = PROPERTY_DEFAULT_LIST_ITEM_PER_PAGE )
@@ -197,9 +196,13 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
     @View( VIEW_CONFIRM_REMOVE_AUTHORIZEDURL )
     public String getConfirmRemoveAuthorizedUrl( HttpServletRequest request )
     {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_AUTHORIZEDURL ) );
+        AuthorizedUrl authorizedurl = findAuthorizedUrl( request );
+        if ( authorizedurl == null )
+        {
+            return redirectToListWithError( request );
+        }
         UrlItem url = new UrlItem( getActionUrl( ACTION_REMOVE_AUTHORIZEDURL ) );
-        url.addParameter( PARAMETER_ID_AUTHORIZEDURL, nId );
+        url.addParameter( PARAMETER_ID_AUTHORIZEDURL, authorizedurl.getId( ) );
 
         Map<String, Object> mapParameters = new HashMap<>( );
         mapParameters.put( SecurityTokenHandler.MARK_CSRF_TOKEN, getSecurityTokenService( ).getToken( request, ACTION_REMOVE_AUTHORIZEDURL ) );
@@ -218,8 +221,12 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
     @Action( ACTION_REMOVE_AUTHORIZEDURL )
     public String doRemoveAuthorizedUrl( HttpServletRequest request )
     {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_AUTHORIZEDURL ) );
-        AuthorizedUrlHome.remove( nId );
+        AuthorizedUrl authorizedurl = findAuthorizedUrl( request );
+        if ( authorizedurl == null )
+        {
+            return redirectToListWithError( request );
+        }
+        AuthorizedUrlHome.remove( authorizedurl.getId( ) );
         addInfo( INFO_AUTHORIZEDURL_REMOVED, getLocale(  ) );
 
         return redirectView( request, VIEW_MANAGE_AUTHORIZEDURLS );
@@ -234,12 +241,10 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
     @View( VIEW_MODIFY_AUTHORIZEDURL )
     public String getModifyAuthorizedUrl( HttpServletRequest request )
     {
-        int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_AUTHORIZEDURL ) );
-
-        AuthorizedUrl authorizedurl = AuthorizedUrlHome.findByPrimaryKey( nId );
+        AuthorizedUrl authorizedurl = findAuthorizedUrl( request );
         if ( authorizedurl == null )
-        {            
-            throw new AppException( ERROR_RESOURCE_NOT_FOUND );
+        {
+            return redirectToListWithError( request );
         }
 
         model.put( MARK_AUTHORIZEDURL, authorizedurl );
@@ -256,11 +261,10 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
     @Action( ACTION_MODIFY_AUTHORIZEDURL )
     public String doModifyAuthorizedUrl( HttpServletRequest request )
     {
-    	int nId = Integer.parseInt( request.getParameter( PARAMETER_ID_AUTHORIZEDURL ) );
-    	AuthorizedUrl authorizedurl = AuthorizedUrlHome.findByPrimaryKey( nId );
+        AuthorizedUrl authorizedurl = findAuthorizedUrl( request );
         if ( authorizedurl == null )
-        {            
-            throw new AppException( ERROR_RESOURCE_NOT_FOUND );
+        {
+            return redirectToListWithError( request );
         }
     	populate( authorizedurl, request, getLocale( ) );
 
@@ -272,6 +276,37 @@ public class AuthorizedUrlJspBean extends MVCAdminJspBean
 
         AuthorizedUrlHome.update( authorizedurl );
         addInfo( INFO_AUTHORIZEDURL_UPDATED, getLocale(  ) );
+
+        return redirectView( request, VIEW_MANAGE_AUTHORIZEDURLS );
+    }
+
+    /**
+     * Find the authorized URL of the id parameter of the request
+     *
+     * @param request The Http request
+     * @return the authorized URL, or null when the id is missing, not a number, or no authorized URL has it
+     */
+    private static AuthorizedUrl findAuthorizedUrl( HttpServletRequest request )
+    {
+        try
+        {
+            return AuthorizedUrlHome.findByPrimaryKey( Integer.parseInt( request.getParameter( PARAMETER_ID_AUTHORIZEDURL ) ) );
+        }
+        catch( NumberFormatException e )
+        {
+            return null;
+        }
+    }
+
+    /**
+     * Go back to the list of the authorized URLs, telling the user that the requested one does not exist
+     *
+     * @param request The Http request
+     * @return the redirection to the list
+     */
+    private String redirectToListWithError( HttpServletRequest request )
+    {
+        addError( ERROR_AUTHORIZEDURL_NOT_FOUND, getLocale( ) );
 
         return redirectView( request, VIEW_MANAGE_AUTHORIZEDURLS );
     }

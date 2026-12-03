@@ -153,4 +153,102 @@ public class AuthorizedUrlJspBeanTest extends LuteceTestCase
             AuthorizedUrlHome.remove( authorizedUrl.getId( ) );
         }
     }
+
+    private static final int UNKNOWN_ID = 999999;
+
+    /**
+     * A response that keeps the location of its redirection (the mock of the test library keeps no header)
+     */
+    private static class RedirectResponse extends MockHttpServletResponse
+    {
+        private String _strLocation;
+
+        @Override
+        public void sendRedirect( String strLocation )
+        {
+            _strLocation = strLocation;
+        }
+    }
+
+    /**
+     * Processes the request and returns where the controller redirected it
+     *
+     * @param request the request
+     * @return the location of the redirection, or null when there is none
+     */
+    private String redirectionOf( MockHttpServletRequest request ) throws AccessDeniedException
+    {
+        RedirectResponse response = new RedirectResponse( );
+        _instance.processController( request, response );
+        return response._strLocation;
+    }
+
+    /**
+     * The views opened with an id no authorized URL has, or with no id or a non numeric one, go back to the list
+     * instead of failing with an internal error.
+     */
+    @Test
+    public void testViewsOfAnUnknownIdGoBackToTheList( ) throws AccessDeniedException
+    {
+        assertNull( AuthorizedUrlHome.findByPrimaryKey( UNKNOWN_ID ) );
+        for ( String strView : new String [ ] { "modifyAuthorizedUrl", "confirmRemoveAuthorizedUrl" } )
+        {
+            for ( String strId : new String [ ] { String.valueOf( UNKNOWN_ID ), "abc", null } )
+            {
+                MockHttpServletRequest request = newRequest( "GET" );
+                request.addParameter( "view", strView );
+                if ( strId != null )
+                {
+                    request.addParameter( "id", strId );
+                }
+                String strLocation = redirectionOf( request );
+
+                assertTrue( strLocation != null && strLocation.contains( "view=manageAuthorizedUrls" ), strView + " id=" + strId + " -> " + strLocation );
+                assertNull( AdminMessageService.getMessage( request ), strView + " id=" + strId + " must not ask a confirmation" );
+
+                // the list the user is sent back to tells them the authorized URL does not exist
+                request.setParameter( "view", "manageAuthorizedUrls" );
+                request.setParameter( "id", new String [ 0 ] );
+                String strList = _instance.processController( request, new MockHttpServletResponse( ) );
+                assertTrue( strList != null && ( strList.contains( "does not exist" ) || strList.contains( "existe pas" ) ), strView + " id=" + strId + ": no error shown on the list" );
+            }
+        }
+    }
+
+    /**
+     * The modification and the removal posted with an id no authorized URL has, or with no id or a non numeric one,
+     * go back to the list and change nothing.
+     */
+    @Test
+    public void testActionsOfAnUnknownIdGoBackToTheList( ) throws AccessDeniedException
+    {
+        AuthorizedUrl authorizedUrl = createAuthorizedUrl( "untouched" );
+        try
+        {
+            for ( String strAction : new String [ ] { "modifyAuthorizedUrl", ACTION_REMOVE } )
+            {
+                for ( String strId : new String [ ] { String.valueOf( UNKNOWN_ID ), "abc", null } )
+                {
+                    MockHttpServletRequest request = newRequest( "POST" );
+                    request.addParameter( "action", strAction );
+                    if ( strId != null )
+                    {
+                        request.addParameter( "id", strId );
+                    }
+                    request.addParameter( "name", "changed" );
+                    request.addParameter( "url", "https://changed.example.org/**" );
+                    String strLocation = redirectionOf( request );
+
+                    assertTrue( strLocation != null && strLocation.contains( "view=manageAuthorizedUrls" ), strAction + " id=" + strId + " -> " + strLocation );
+                }
+            }
+            AuthorizedUrl stored = AuthorizedUrlHome.findByPrimaryKey( authorizedUrl.getId( ) );
+            assertNotNull( stored );
+            assertEquals( "untouched", stored.getName( ) );
+        }
+        finally
+        {
+            AuthorizedUrlHome.remove( authorizedUrl.getId( ) );
+        }
+    }
 }
